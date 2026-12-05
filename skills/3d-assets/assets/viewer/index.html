@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Viewer template written for three.js 0.187.0 (r187). Serve the PROJECT ROOT, not this folder:
+     the import map below uses root-absolute paths into the host project's node_modules. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>viewer</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #d0d0d0; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #message { position: fixed; left: 16px; bottom: 16px; max-width: 70ch; padding: 8px 12px;
+      font: 14px/1.4 system-ui, sans-serif; color: #222; background: rgba(255, 255, 255, 0.8); }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/node_modules/three/build/three.module.js",
+        "three/addons/": "/node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="message" hidden></div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

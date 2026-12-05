@@ -1,0 +1,21 @@
+{
+  "name": "3d-assets",
+  "displayName": "3D Assets",
+  "version": "1.0.0",
+  "description": "Makes, sources, generates and gate-checks 3D assets for the web, Blender and game engines",
+  "author": {
+    "name": "Agung Smaraputra",
+    "url": "https://github.com/Smaraputra"
+  },
+  "homepage": "https://github.com/Smaraputra/3d-assets",
+  "repository": "https://github.com/Smaraputra/3d-assets",
+  "license": "MIT",
+  "keywords": [
+    "3d",
+    "blender",
+    "gltf",
+    "threejs",
+    "game-assets",
+    "image-to-3d"
+  ]
+}
