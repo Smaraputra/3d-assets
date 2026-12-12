@@ -25,45 +25,72 @@ with a render (sun position against the shadow direction) before relying on them
 the image-based light of a renderer that adds its own shadow-casting sun (three.js, Godot). Without it
 the HDRI sun lights shadowed areas through the unoccluded environment: on a test courtyard the
 three.js shadows were six times brighter than Cycles. Prints the solid-angle-weighted share removed.
-Exit 2 on an unreadable file.
+Exit 2 on an unreadable or malformed file, an image over --max-pixels, or a --clip target that exists (pass --force) or is the input.
 """
 import sys
 sys.dont_write_bytecode = True
 import argparse
 import math
+import os
 import numpy as np
 
+MAX_PIXELS = 64 * 1024 * 1024    # 8k x 4k is 32M; decoding peaks at about 100 bytes per pixel
 
-def read_hdr(path):
+
+class BadHDR(ValueError):
+    pass
+
+
+def read_hdr(path, max_pixels=MAX_PIXELS):
+    """Decode a Radiance RGBE file. The file may be a download: every size and packet is checked, and a
+    malformed file raises BadHDR instead of reading past the data or allocating without bound."""
     with open(path, "rb") as f:
         data = f.read()
-    pos = 0
     header_end = data.find(b"\n\n")
     if not data.startswith(b"#?") or header_end < 0:
-        raise SystemExit("hdri_sun: not a Radiance file: " + path)
+        raise BadHDR("not a Radiance file: " + path)
     pos = header_end + 2
     line_end = data.find(b"\n", pos)
-    res = data[pos:line_end].decode("ascii").split()
+    if line_end < 0 or line_end - pos > 64:
+        raise BadHDR("no resolution line")
+    try:
+        res = data[pos:line_end].decode("ascii").split()
+    except UnicodeDecodeError:
+        raise BadHDR("resolution line is not ASCII")
     pos = line_end + 1
-    if len(res) != 4 or res[0] != "-Y" or res[2] != "+X":
-        raise SystemExit("hdri_sun: unsupported orientation " + " ".join(res))
+    if len(res) != 4 or res[0] != "-Y" or res[2] != "+X" or not res[1].isdigit() or not res[3].isdigit():
+        raise BadHDR("unsupported orientation or size " + " ".join(res))
     h, w = int(res[1]), int(res[3])
+    if not (0 < w <= 32768 and 0 < h <= 16384) or h * w > max_pixels:
+        raise BadHDR("size %dx%d outside the limits (32768 x 16384, %d pixels, see --max-pixels)" % (w, h, max_pixels))
+    # Smallest possible encoding: per row a 4-byte header and 2 bytes per run of at most 127 pixels, 4 channels.
+    if len(data) - pos < h * (4 + 8 * -(-w // 127)) and len(data) - pos < h * w * 4:
+        raise BadHDR("file too short for %dx%d" % (w, h))
     img = np.zeros((h, w, 4), dtype=np.uint8)
     buf = memoryview(data)
+    end = len(data)
     for y in range(h):
-        if w >= 8 and w < 32768 and buf[pos] == 2 and buf[pos + 1] == 2 and (buf[pos + 2] << 8 | buf[pos + 3]) == w:
+        if pos + 4 <= end and 8 <= w < 32768 and buf[pos] == 2 and buf[pos + 1] == 2 and (buf[pos + 2] << 8 | buf[pos + 3]) == w:
             pos += 4
             for c in range(4):
                 x = 0
                 while x < w:
+                    if pos >= end:
+                        raise BadHDR("data ends inside row %d" % y)
                     n = buf[pos]; pos += 1
                     if n > 128:
                         n -= 128
+                        if x + n > w or pos >= end:
+                            raise BadHDR("run overflows row %d" % y)
                         img[y, x:x + n, c] = buf[pos]; pos += 1
                     else:
+                        if n == 0 or x + n > w or pos + n > end:
+                            raise BadHDR("bad literal packet in row %d" % y)
                         img[y, x:x + n, c] = np.frombuffer(buf[pos:pos + n], dtype=np.uint8); pos += n
                     x += n
         else:
+            if pos + 4 * w > end:
+                raise BadHDR("data ends inside row %d" % y)
             img[y] = np.frombuffer(buf[pos:pos + 4 * w], dtype=np.uint8).reshape(w, 4); pos += 4 * w
     e = img[..., 3].astype(np.int32)
     scale = np.where(e > 0, np.ldexp(1.0, e - 136), 0.0)
@@ -97,10 +124,19 @@ def main():
     p.add_argument("--top", type=float, default=0.0005, help="fraction of brightest pixels taken as the sun")
     p.add_argument("--clip", help="write a copy with the sun clamped to --clip-max to this .hdr path")
     p.add_argument("--clip-max", type=float, default=10.0, help="luminance ceiling for --clip")
+    p.add_argument("--force", action="store_true", help="let --clip overwrite an existing file (never the input)")
+    p.add_argument("--max-pixels", type=int, default=MAX_PIXELS, help="refuse larger images (memory guard)")
     a = p.parse_args()
+    if a.clip:
+        if os.path.exists(a.clip) and os.path.exists(a.hdr) and os.path.samefile(a.clip, a.hdr):
+            print("hdri_sun: --clip would overwrite the input file")
+            return 2
+        if os.path.exists(a.clip) and not a.force:
+            print("hdri_sun: --clip target exists, pass --force to replace it: " + a.clip)
+            return 2
     try:
-        rgb = read_hdr(a.hdr)
-    except OSError as e:
+        rgb = read_hdr(a.hdr, a.max_pixels)
+    except (OSError, BadHDR) as e:
         print("hdri_sun: %s" % e)
         return 2
     h, w, _ = rgb.shape
@@ -135,7 +171,7 @@ def main():
         clipped = rgb * k[..., None]
         removed = float(((lum - lum * k) * np.cos(lat)[:, None]).sum() / weight.sum())
         write_hdr(a.clip, clipped)
-        back = read_hdr(a.clip) @ np.array([0.2126, 0.7152, 0.0722])
+        back = read_hdr(a.clip, a.max_pixels) @ np.array([0.2126, 0.7152, 0.0722])
         print("HDRI_SUN clip=%s clip_max=%.2f pixels_clamped=%d share_removed=%.3f max_after=%.2f" % (a.clip, a.clip_max, int(over.sum()), removed, float(back.max())))
     return 0
 

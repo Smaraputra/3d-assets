@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1 (2026-12-13)
+
+Hardening of the two scripts that read downloaded data.
+
+- `polyhaven_fetch.py`: redirects are followed only to the two Poly Haven HTTPS hosts. Every file name, URL, size and hash from the API is checked before anything is fetched, and API responses have a size cap. A download stops at its announced size or when it stalls, lands as `.part`, and is deleted on a size or MD5 mismatch, so a failed file never appears in `SHA256SUMS.txt`.
+- `hdri_sun.py`: image size limits (`--max-pixels`) and full bounds checks in the RLE decoder, so a malformed or crafted `.hdr` exits 2 instead of exhausting memory or crashing. `--clip` refuses to overwrite its input, and refuses an existing file without `--force`.
+
 ## 1.1.0 (2026-12-13)
 
 - Realistic game props: `realistic-game.md`, with KTX2 slot choice, the normal-map gate, LODs, Godot BC7 import and HDRI matching across three.js, Godot and Cycles.
