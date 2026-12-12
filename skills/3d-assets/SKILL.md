@@ -73,15 +73,24 @@ Write mismatches as measurements ("shade 8 percent too wide", "IoU 0.81 front"),
 | `python3 SKILL/scripts/vendor/compose_review.py --measure` | Compare sheet and silhouette numbers against a reference image (needs Pillow, use system `python3`) |
 | `SKILL/scripts/vendor/world_gate.py` | World-registered silhouette IoU against an orthographic matte |
 | `SKILL/scripts/vendor/validate.py --collections ALL` | Topology, transforms, UVs, weights, tri budget. `ALL` checks every scene object, otherwise name collections. Geometry Nodes instance triangles count toward the budget (`TRIS total=` line) |
-| `SKILL/scripts/vendor/bake_maps.py` | HIGH to LOW bakes: normal, AO, base colour, roughness, metallic. Extrusion and ray distance scale with the LOW object (check the printed `RAYS` line), `--cage`, `--pack-orm` with `--rebuild-material` wires ORM and glTF Occlusion. CPU by default |
+| `SKILL/scripts/vendor/bake_maps.py` | HIGH to LOW bakes: normal, AO, base colour, roughness, metallic. Extrusion and ray distance scale with the LOW object (check the printed `RAYS` line), `--cage`, `--pack-orm` with `--rebuild-material` wires ORM and glTF Occlusion. CPU by default. Base colour bakes through Emission (metals bake correctly since 2026-12-12). Baked image paths are saved relative to the .blend. Bake onto fresh unique UVs, never stacked source UVs |
 | `SKILL/scripts/vendor/export_delivery.py --collections ALL` | GLB or FBX with `asset-manifest.json` (relative paths). `ALL` skips REF, HIGH, RIG_CTRL and view-excluded collections (instance sources). `--tangents`, `--gn-instances`, `--gpu-instances`, `--animation-mode NLA_TRACKS`, `--optimize-animation` |
 | `SKILL/scripts/vendor/roundtrip.py` | Re-import an export, report meshes, bones, clips, height (rest pose, posed height reported too), render a check |
+| `SKILL/scripts/vendor/el4cteo/*.py` | Mesh QA (`qa_check.py`), texel density and UV packing, Rigify rig, bind, rig check, stress poses, loop check, bake to the game skeleton. Each has known faults to work around: read "QA, rigging and animation scripts" in `references/characters.md` first |
 | `SKILL/scripts/import_generated.py` | Normalise a generator, scan or library mesh (axis, scale, origin, islands, decimate or remesh) into HIGH and LOW. `--source library` keeps every island. Removed islands and an unset facing are printed |
 | `python3 SKILL/scripts/prep_image.py` | Crop, square and strip metadata from a reference image before image-to-3D |
 | `python3 SKILL/scripts/tripo_generate.py` | Tripo image-to-3D with keychain key, spend cap, face gate and provenance |
 | `node SKILL/scripts/check_glb.mjs` | GLB report and budget assertions (run from a project with `@gltf-transform/core` installed). `--max-tris` checks rendered triangles, counting node reuse and `EXT_mesh_gpu_instancing` |
 | `python3 SKILL/scripts/serve_nostore.py ROOT [PORT]` | Static server for browser checks that sends `Cache-Control: no-store`, so edited modules are never served stale |
-| `SKILL/assets/viewer/` | three.js viewer template with AgX, light rig and `window.__viewerStatus`. `?clip=NAME` plays a clip, `?t=SECONDS` pauses at a time, no `clip` keeps the rest pose |
+| `SKILL/scripts/make_lods.py` | Blender: `<NAME>_LOD1`, `_LOD2` next to every `_LOD0` in LOW by Collapse decimate (`--ratios 0.5,0.2`), modifiers, vertex groups and parent kept, rerunnable |
+| `SKILL/scripts/ktx2_delivery.sh IN OUT` | Web GLB: KTX2 per slot (UASTC normal and ORM, ETC1S colour), `--size`, `--data-size`, `--small GLOB --small-size`, then meshopt with the safe flags and validate. `--engine` skips meshopt. Needs KTX-Software 4.4+ |
+| `python3 SKILL/scripts/normal_error.py` | Angle error of a delivered normal map (PNG, JPEG, WebP, KTX2) against its source, `--uv-mask GLB` to count only rendered texels, `--metric xyz` (web) or `xy` (Godot). Gate: mean 2, p99 8 degrees |
+| `node SKILL/scripts/arm_occlusion.mjs IN OUT` | Wire a packed ARM or ORM map's red channel as glTF occlusion, skipping maps whose red channel holds no AO |
+| `node SKILL/scripts/fix_tangents.mjs IN OUT` | Replace zero-length tangents so the glTF validator passes |
+| `python3 SKILL/scripts/polyhaven_fetch.py` | Download one Poly Haven model, texture or HDRI at one resolution, MD5-checked, with `polyhaven.json` for provenance and a free-disk floor |
+| `python3 SKILL/scripts/hdri_sun.py HDR` | Sun azimuth, elevation, light share and three.js direction of an equirectangular HDRI. `--clip OUT.hdr` writes a sun-clamped copy for the image-based light of three.js and Godot (`references/realistic-game.md`) |
+| `SKILL/scripts/restyle_lowpoly.py` | Blender: snap library meshes to one shared palette (one flat material per colour, per face, OKLab distance), armatures, weights, shape keys and clips untouched. Exit 2 when a face lands further than `--max-delta` (`references/lowpoly-style.md`) |
+| `SKILL/assets/viewer/` | three.js viewer template with AgX, light rig, KTX2, LODs and `window.__viewerStatus`. `?clip=NAME` plays a clip, `?t=SECONDS` pauses at a time, `?hdri=URL&sun=N` lights with an HDRI, `?lod=N` forces a level (README lists all) |
 
 ## Routes
 
@@ -95,17 +104,19 @@ Write mismatches as measurements ("shade 8 percent too wide", "IoU 0.81 front"),
 
 **E. Baked-lighting scene.** `references/baked-lighting.md`: Cycles light bakes for an unlit web scene, glass, reference renders and the two diff gates, impostor forests, terrain from elevation data.
 
-Before exporting for the web or a game engine read `references/web-delivery.md` (the web GLB does not load in Godot). When a Blender script fails on an API, read `references/blender-notes.md` and `references/upstream/blender-5-notes.md`.
+Before exporting for the web or a game engine read `references/web-delivery.md` (the web GLB does not load in Godot). When a Blender script fails on an API, read `references/blender-notes.md`, `references/upstream/blender-5-notes.md` and `references/upstream/blender-5x-api-changes.md`.
 
 | Task | Read |
 |:--|:--|
 | UV unwrap, bake HIGH to LOW, PBR maps, ORM | `references/texturing.md` |
+| Realistic game props: scan budgets, KTX2 slots, normal gate, LODs, Godot BC7 import, matching a sunny HDRI across three.js, Godot and Cycles | `references/realistic-game.md` |
+| Flat low-poly style: shared palette, restyling library meshes, metal roles, faceted props and animals | `references/lowpoly-style.md` |
 | Clips on a character, retargeting, NLA export | `references/animation.md` |
 | Scenes, scatter, HDRI lighting | `references/environments.md` |
 | Light baked into textures, lightmaps, window glass in Cycles, web against Blender diffs, impostor trees, real terrain | `references/baked-lighting.md` |
 | Rendering a clip, turntable video or short | `references/video.md` |
 
-Worked examples of what a passing run looks like per route: a hinged prop built scripted from a two-view reference (route A), a Poly Haven prop restyled to a project palette (route B), a crate with procedural wood baked HIGH to LOW (bake), a clearing scattered by Geometry Nodes (route E scatter), and Quaternius UAL clips retargeted onto an MPFB body (animation).
+Worked examples of what a passing run looks like per route: a hinged prop built scripted from a two-view reference (route A), a Poly Haven prop restyled to a project palette (route B), a crate with procedural wood baked HIGH to LOW (bake), a clearing scattered by Geometry Nodes (route E scatter), and Quaternius UAL clips retargeted onto an MPFB body (animation). Later runs measured a baked-lighting terrain vista (route E, passed its web gates, missed the tree silhouette gate, as `baked-lighting.md` records), a flat low-poly set of seven assets on one shared palette (`lowpoly-style.md`), and realistic game props from Poly Haven scans plus a scripted Hero sword, lit to match across three.js, Godot and Cycles (`realistic-game.md`).
 
 ## Report
 

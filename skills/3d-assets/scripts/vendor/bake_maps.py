@@ -38,6 +38,8 @@ its base name (CH_Knight_Body_LOD0 <- CH_Knight_Body*). Otherwise every HIGH obj
 onto every LOW object, which crosses onto neighbours (teeth, garments): use groups for those.
 --exclude-sources REGEX leaves matching HIGH objects out of every bake: transparent shells (corneas,
 visors, glass) otherwise catch the rays in front of what they cover.
+Base colour is baked the same way: Cycles' DIFFUSE colour pass is base colour times (1 - metallic), which
+turns every metal black, so the Base Color input is routed through Emission instead.
 Metallic has no bake type in Cycles, so it is routed through an Emission shader temporarily, on the
 output node Cycles renders (materials with separate EEVEE and Cycles outputs keep the EEVEE one active).
 Every bake except AO hides the renderables that take no part in it: Cycles syncs the whole scene for
@@ -200,6 +202,12 @@ def isolate(scene, keep):
 
 def metallic_to_emission(ob):
     """Temporarily drive the material output with Emission = metallic. Returns restore data."""
+    return input_to_emission(ob, "Metallic")
+
+
+def input_to_emission(ob, input_name):
+    """Temporarily drive the material output with Emission = the Principled input `input_name`
+    (its link, or its default value). Returns restore data."""
     restore = []
     for m in ob.data.materials:
         if not m:
@@ -212,12 +220,12 @@ def metallic_to_emission(ob):
         prev = out.inputs["Surface"].links[0].from_socket if out.inputs["Surface"].links else None
         em = nt.nodes.new("ShaderNodeEmission")
         em.name = "_bake_metal_emit"
-        mi = bsdf.inputs["Metallic"]
+        mi = bsdf.inputs[input_name]
         if mi.links:
             nt.links.new(mi.links[0].from_socket, em.inputs["Color"])
         else:
             v = mi.default_value
-            em.inputs["Color"].default_value = (v, v, v, 1)
+            em.inputs["Color"].default_value = tuple(v) if hasattr(v, "__len__") else (v, v, v, 1)
         nt.links.new(em.outputs[0], out.inputs["Surface"])
         restore.append((nt, out, prev, em))
     return restore
@@ -310,7 +318,7 @@ def pack_orm(ao_img, rough_img, metal_img, name, out_dir):
     # new_image(..., True) already made it Non-Color. Setting colorspace after foreach_set drops
     # the generated buffer and saves a black image.
     orm.pixels.foreach_set(out)
-    path = os.path.join(out_dir, orm.name + ".png")
+    path = os.path.abspath(os.path.join(out_dir, orm.name + ".png"))
     orm.filepath_raw = path
     orm.file_format = "PNG"
     orm.save()
@@ -507,10 +515,13 @@ def main(a):
             elif kind == "ao":
                 bake(scene, "AO", low, highs if highs else None, img, a, extrusion, ray_dist, cage)
             elif kind == "basecolor":
-                r = [unlink_normal_inputs(o) for o in surface_objs]
-                bake(scene, "DIFFUSE", low, surface_highs, img, a, extrusion, ray_dist, cage)
+                # Not the DIFFUSE colour pass: Cycles reports diffuse colour as base colour times
+                # (1 - metallic), so every metal baked black (treasure_chest iron straps, 2026-12-12).
+                # Emission carries the Base Color input unchanged; normal inputs do not affect it.
+                r = [input_to_emission(o, "Base Color") for o in surface_objs]
+                bake(scene, "EMIT", low, surface_highs, img, a, extrusion, ray_dist, cage)
                 for rr in r:
-                    relink(rr)
+                    restore_emission(rr)
             elif kind == "roughness":
                 bake(scene, "ROUGHNESS", low, surface_highs, img, a, extrusion, ray_dist, cage)
             elif kind == "metallic":
@@ -521,7 +532,7 @@ def main(a):
             else:
                 print("  unknown map", kind)
                 continue
-            path = os.path.join(a.out, img.name + ".png")
+            path = os.path.abspath(os.path.join(a.out, img.name + ".png"))
             img.filepath_raw = path
             img.file_format = "PNG"
             img.save()
@@ -551,6 +562,14 @@ def main(a):
     if a.save:
         out = os.path.abspath(a.save)
         os.makedirs(os.path.dirname(out), exist_ok=True)
+        # Baked images were saved with absolute paths. Store them relative, so a job started from any
+        # directory (or on another machine) finds the pixels: a path relative to the working directory
+        # shipped a GLB without textures on 2026-12-12. Make them relative to the file open now, because
+        # save_as_mainfile (relative_remap) re-bases relative paths onto the new file's folder.
+        base = os.path.dirname(bpy.data.filepath) or os.path.dirname(out)
+        for img in bpy.data.images:
+            if img.source == "FILE" and img.filepath and os.path.isabs(img.filepath):
+                img.filepath = bpy.path.relpath(img.filepath, start=base)
         bpy.ops.wm.save_as_mainfile(filepath=out)
         print("saved", out)
 

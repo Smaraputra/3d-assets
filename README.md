@@ -27,6 +27,8 @@ Agents ship 3D that "looks fine" in one render: wrong scale, heavy topology, bro
 - Enforces privacy and money rules that hold under deadline: a face photo never leaves the machine without an explicit yes naming that photo and that service, paid steps need a named service plus a spend cap, telemetry gets disabled, and every asset records provenance.
 - Gates quality by tier (quick, standard, hero): silhouette IoU against the reference, topology and triangle budgets, material renders under moving light, rig checks, export validation and a real browser load.
 - Ships a headless toolchain: master .blend scaffolding, numbered rerunnable build scripts, review renders, world-space silhouette gates, HIGH-to-LOW bakes, GLB export with manifests, roundtrip re-imports and a three.js viewer template.
+- Delivers realistic game props to three.js and Godot: per-slot KTX2 compression, a normal-map angle gate, LODs, Poly Haven downloads with checksums, and a measured recipe for matching a sunny HDRI across three.js, Godot and Cycles.
+- Restyles library meshes onto one shared flat low-poly palette, with measured budgets and traps for props, vehicles and rigged animals.
 - Includes a Tripo image-to-3D client that reads its key only from the macOS keychain, requires a spend cap, and gates person-face subjects behind an explicit consent flag.
 
 ## By the numbers
@@ -64,7 +66,7 @@ Manually, copy `skills/3d-assets/` into `~/.claude/skills/`, `~/.agents/skills/`
 
 ## Requirements
 
-macOS for the Tripo key (read from the login keychain only), Blender 5.x for the bpy scripts, Python 3, and Node for `scripts/check_glb.mjs`. Tripo, SPAR3D, cloud scanning and other paid or account-gated services are optional and never required.
+macOS for the Tripo key (read from the login keychain only), Blender 5.x for the bpy scripts, Python 3, and Node for `scripts/check_glb.mjs` and the glTF fix-up scripts. `scripts/ktx2_delivery.sh` needs KTX-Software 4.4 or later and gltf-transform. Godot 4.x is optional, for the engine checks. Tripo, SPAR3D, cloud scanning and other paid or account-gated services are optional and never required.
 
 ## What's inside
 
@@ -74,13 +76,18 @@ skills/3d-assets/
   UPSTREAM.md            attribution for the vendored MIT code
   licenses/              the vendored MIT license files
   references/            per-task guides: sourcing, characters, texturing,
-                         animation, environments, baked lighting, video, web
+                         animation, environments, baked lighting, video, web,
+                         low-poly style, realistic game props
   references/upstream/   method notes adapted from the vendored skills
   scripts/               prep_image, import_generated, tripo_generate,
-                         check_glb, serve_nostore
+                         check_glb, serve_nostore, polyhaven_fetch,
+                         make_lods, ktx2_delivery, normal_error, hdri_sun,
+                         restyle_lowpoly, arm_occlusion, fix_tangents
   scripts/vendor/        the Blender-side toolchain (init, build template,
                          review renders, gates, bake, export, roundtrip)
-  assets/viewer/         three.js viewer template with AgX and a light rig
+  scripts/vendor/el4cteo/ mesh QA, texel density, Rigify rig and animation checks
+  assets/viewer/         three.js viewer template with AgX, a light rig,
+                         KTX2, LODs and HDRI lighting
   tests/                 tripo_generate tests (mock server) and a Blender fixture
 ```
 

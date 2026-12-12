@@ -49,4 +49,21 @@ A scripted approach warps the MPFB head towards a style board with a smooth fiel
 
 - Bipeds that are not MPFB: Rigify human metarig fitted by script, or Tripo auto-rig (0.25 USD) when the user allows paid steps. Neural auto-riggers need CUDA.
 - Props with hinges: one bone per pivot, rigid parts bone-parented, rotation limits on pose bones.
+- Non-MPFB rigs by script: `rigify_build.py`, `bind_mesh.py`, `rig_check.py`, `stress_poses.py` (see "QA, rigging and animation scripts" below).
 - Animation: Quaternius UAL (CC0) retargeted by a scripted world-space transfer with a foot-contact IK pass, baked to the deform skeleton (`animation.md`). Mixamo is excluded from automated work by its terms.
+
+## QA, rigging and animation scripts
+
+From `EL4CTEO/blender-skills` v1.4.3, in `SKILL/scripts/vendor/el4cteo/`, unchanged (`UPSTREAM.md`). Run each as `blender --background --factory-startup --python-exit-code 1 FILE.blend --python SCRIPT -- ARGS` and read its usage text first. They print JSON. Trialled on Blender 5.3.0 and Godot 4.7.2 on 2026-12-08, every check also on a deliberately broken copy.
+
+| Script | Use | Known faults, work around them |
+|:--|:--|:--|
+| `qa_check.py --objects A B --profile game` | z-fighting, back-to-back faces, degenerate faces, floating parts, flipped normals, UV overlap and coverage | Always exits 0: read `"pass"` from the JSON. Has no collection filter, so name the LOW objects (on the crate, all objects gave 11,554 false z-fight pairs from HIGH against LOW). Flat-colour props without UVs need `--no-uv`. UV overlap only warns above 5 percent. `--eps` is in metres, not relative to size. Counts are sampled lower bounds. Keep `validate.py` for budgets and weights |
+| `texel_density.py` | Texel density per object, `fits_0_1` | Assumes a square texture |
+| `uv_pack.py --save` | Repack UVs | Replaces existing UVs: never on a baked mesh. Packed the crate at 47 percent coverage against a hand-tuned 55 |
+| `rigify_build.py --add basic_human` or `basic_quadruped`, `--fit`, `--generate`, `--game-skeleton` | Metarig, generated rig, and a flat deform-only game skeleton with the mesh moved onto it | `--fit` only scales to height and centres: joints are placed by hand unless the mesh already matches the metarig. The quadruped game skeleton has 47 bones with generic names (pelvis `spine.004`, tail `spine` to `spine.003`, twist bones `.001`). Godot 4.7.2 imports it with no warnings |
+| `bind_mesh.py --method auto` | Heat weights, falls back to proxy or envelope | None found: 0 unweighted vertices and at most 4 influences with all three methods |
+| `rig_check.py --profile unity` or `unreal` | Transforms, zero-length bones, unweighted and unnormalised vertices, influence count, orphan groups, unpaired L/R | `--fix` leaves the over-4-influence error unless the mesh object is selected first |
+| `stress_poses.py --save` | Keys an action of extreme poses to render and inspect | Human role names only: on a quadruped the front legs are never posed, and on a game skeleton the spine role can land on a tail bone. Check which bones it found before trusting the renders |
+| `loop_check.py --action NAME [--fix]` | Pops and speed dips at the loop seam | None found. `--fix` repaired a deliberate pop |
+| `bake_action.py --source RIG --target GAME_RIG --actions A B --save` | Bakes control-rig actions onto the game skeleton, one NLA track each | Always pass `--actions`, or it bakes every action it finds. Export with `NLA_TRACKS` (`ACTIONS` exported 8 clips including control-rig junk). The baked actions are not cyclic, Godot imports them with `loop_mode` 0 and the duplicate last frame, so loops need the `-loop` name hint and a clip without the duplicate frame (`web-delivery.md`) |

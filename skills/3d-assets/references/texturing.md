@@ -36,7 +36,7 @@ Base colour bakes use `type='DIFFUSE'` with `pass_filter={'COLOR'}` so lighting 
 - Check packed maps by pixels, not only by wiring: a colour-space change after writing a generated image's pixels drops its buffer, and an all-black ORM still exports with valid wiring.
 - Pack ORM as R = occlusion, G = roughness, B = metallic (glTF convention). Feed G and B to the Principled BSDF through a Separate Color node and R to the Occlusion input: the exporter then writes one texture shared by `occlusionTexture` and `metallicRoughnessTexture` (checked on the crate with `gltf-transform inspect`).
 - Export tangents when a normal map is present (`export_delivery.py --tangents`), or `gltf-transform validate` warns `MESH_PRIMITIVE_GENERATED_TANGENT_SPACE`.
-- Texture compression and size: see `web-delivery.md`. WebP needs `--texture-compress webp` for `--texture-size` to take effect. KTX2 (`uastc`, `etc1s`) needs the KTX-Software binary, which is not installed here.
+- Texture compression and size: see `web-delivery.md`. WebP needs `--texture-compress webp` for `--texture-size` to take effect. KTX2 (`uastc`, `etc1s`) through gltf-transform needs KTX-Software 4.4 or later (4.4.2 installed 2026-12-12): use `scripts/ktx2_delivery.sh`, which picks the encoder per slot, and gate normals with `scripts/normal_error.py` (`realistic-game.md`). Blender's own KTX2 export keeps the PNGs as well, see `web-delivery.md`.
 
 ## Sources
 

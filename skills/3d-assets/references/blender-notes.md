@@ -13,6 +13,7 @@ Facts verified on Blender 5.3.0 (Homebrew cask) on macOS arm64. Read `upstream/b
 ## Rendering for review
 
 - EEVEE with raytracing and fast GI is quick enough for gate renders (seconds per view). Cycles beauty frames on Metal, with the Metal device enabled alone (never Metal plus CPU together). Bakes at 1K run faster on the CPU (11.4 s against 13.6 s), and the first Metal render of a session can spend minutes compiling kernels.
+- Set `bpy.context.preferences.system.use_gpu_subdivision = False` before building the scene in any script that renders more than once. With the default, every render after the first in one process shows black flecks on meshes with a Subdivision Surface modifier, with no error or warning (EEVEE, measured on 5.3.0, 2026-12-07).
 - `is_shadow_catcher` has no effect in EEVEE 5.3: render the subject and a shadow pass separately and composite.
 - Cycles stops shadow rays at a Principled transmission BSDF, so nothing behind window glass gets direct sun in a render or a bake. Single-face panes also magnify what is behind them for the camera. Fixes for both are in `baked-lighting.md`.
 - Scene-size bakes are faster on Metal (a 1024 px, 16 sample terrain bake with 194k instanced proxies: CPU 64.5 s, Metal 12.6 s, same result). Timings for 4096 px are in `baked-lighting.md`.
@@ -28,7 +29,7 @@ Facts verified on Blender 5.3.0 (Homebrew cask) on macOS arm64. Read `upstream/b
 - `compose_review.py --measure` normalises both images to height, so a render that includes more neck or shoulders than the reference shifts every ratio. Match the crop first.
 - `roundtrip.py --expect-height` measures the whole import, hair included. Give it the height to the top of the hair.
 - Blender's bundled Python has numpy but no Pillow (`import PIL` fails, checked on 5.3.0). Read image rasters in system `python3` and pass arrays to Blender as `.npy` or `.npz`.
-- `python3 -I` (the isolated mode used for untrusted downloads) skips user site-packages, so numpy and Pillow fail to import there. Run measurement scripts on our own renders with plain `python3`.
+- `python3 -I` (the isolated mode used for untrusted downloads) skips user site-packages, so numpy and Pillow fail to import there. Run measurement scripts on your own renders with plain `python3`.
 
 ## Modelling and data
 

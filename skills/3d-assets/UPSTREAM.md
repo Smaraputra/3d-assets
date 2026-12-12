@@ -25,3 +25,15 @@ To update: clone the new upstream commit into a scratch folder, diff it against 
 - Commit: `858762f1add7f1d9f5dcb1fb1d0b55f71906bf0d` (2026-09-23)
 - Licence: MIT, copied to `licenses/blender-web-3d-skill-MIT.txt`
 - Copied: `references/export-pipeline.md` into `references/upstream/web-export-pipeline.md`. No code copied.
+
+## EL4CTEO/blender-skills
+
+- Repository: https://github.com/EL4CTEO/blender-skills
+- Tag `v1.4.3`, commit `6a3a46fe136f07a00f27ac961d6cb3762057e7a0` (2026-12-07)
+- Licence: MIT, copied to `licenses/blender-skills-MIT.txt`
+- Copied unchanged into `scripts/vendor/el4cteo/`: `qa_check.py` (from `blender-asset-qa`), `texel_density.py` and `uv_pack.py` (`blender-retopology-uv`), `rigify_build.py`, `bind_mesh.py`, `rig_check.py`, `stress_poses.py` (`blender-character-rigging`), `loop_check.py` and `bake_action.py` (`blender-animation`), and their shared helper `_bpyx.py` (identical in all four folders). `skills/blender-core/references/api-changes-5x.md` is copied to `references/upstream/blender-5x-api-changes.md` with three rows corrected (search for `3d-assets patch`).
+- Not copied: the other 33 scripts, the SKILL.md files and the installer. `install/install.sh` deletes and symlinks into the agent's skills folder, and the pack's `retarget.py` and `bake_maps.py` are not used here (this skill's own retargeting method and `scripts/vendor/bake_maps.py` cover those jobs).
+- Read before copying: every copied script in full. No network call, no subprocess, the only file write is `--save` through `_bpyx.py`. Rigify is enabled for the session only and the user preferences file is unchanged.
+- Trialled on Blender 5.3.0 and Godot 4.7.2 on 2026-12-08 against copies of three textured props and a scripted four-legged creature, with a deliberately broken copy for every check. The script code here is byte-identical to what was trialled. The known faults are listed under "QA, rigging and animation scripts" in `references/characters.md` and are not patched in the code.
+
+To update: clone the new tag into a scratch folder, diff the ten files, re-read any new code for network calls and file writes, and rerun the trial (creature build, rig, bind, check, stress, loop, bake, Godot import).

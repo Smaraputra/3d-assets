@@ -9,6 +9,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 
 window.__viewerStatus = { loaded: false, triangles: 0, meshes: 0, clips: [], clip: null, time: 0, error: null };
@@ -22,6 +24,17 @@ const exposure = Number.isFinite(parsedExposure) ? parsedExposure : 1.6;
 const requestedClip = params.get('clip');
 const rawTime = params.get('t');
 const parsedTime = rawTime !== null && rawTime !== '' ? parseFloat(rawTime) : NaN;
+// hdri: URL of an equirectangular .hdr used as image-based light instead of the studio rig.
+// bg=hdri also shows it as the background. sun: key light intensity while an HDRI is on (default 0,
+// so the HDRI alone lights the model; pass the value that matches the HDRI's sun for a scene check).
+const hdriUrl = params.get('hdri') || '';
+const showHdriBackground = params.get('bg') === 'hdri';
+const parsedSun = parseFloat(params.get('sun'));
+// lod: force one LOD level (0, 1, 2...) for screenshots. lodScale multiplies the switch distances.
+const rawLod = params.get('lod');
+const forcedLod = rawLod !== null && rawLod !== '' ? parseInt(rawLod, 10) : null;
+const parsedLodScale = parseFloat(params.get('lodScale'));
+const lodScale = Number.isFinite(parsedLodScale) ? parsedLodScale : 1;
 const scrubTime = Number.isFinite(parsedTime) ? parsedTime : null;
 
 const canvas = document.getElementById('view');
@@ -40,7 +53,6 @@ scene.background = new THREE.Color(0xd0d0d0);
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
 scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.35;
-pmremGenerator.dispose();
 
 const camera = new THREE.PerspectiveCamera(35, 1, 0.001, 100);
 const controls = new OrbitControls(camera, canvas);
@@ -131,6 +143,14 @@ function countGeometry(object) {
   let triangles = 0;
   object.traverse((node) => {
     if (!node.isMesh) return;
+    // Only LOD0 counts toward the asset's triangles: higher levels replace it, they never add to it.
+    for (let p = node; p; p = p.parent) {
+      const m = /_LOD(\d+)$/.exec(p.name);
+      if (m) {
+        if (m[1] !== '0') return;
+        break;
+      }
+    }
     meshes += 1;
     const geo = node.geometry;
     const count = geo.index ? geo.index.count : geo.attributes.position.count;
@@ -152,6 +172,53 @@ let action = null;
 
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
+// KHR_texture_basisu (KTX2): the transcoder ships with three in examples/jsm/libs/basis.
+const ktx2Loader = new KTX2Loader().setTranscoderPath('/node_modules/three/examples/jsm/libs/basis/').detectSupport(renderer);
+loader.setKTX2Loader(ktx2Loader);
+
+// HDRI lighting: resolved before the status reports loaded, so screenshots never catch the studio rig.
+const envReady = hdriUrl
+  ? new HDRLoader().loadAsync(hdriUrl).then((tex) => {
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      scene.environment = pmremGenerator.fromEquirectangular(tex).texture;
+      scene.environmentIntensity = 1;
+      if (showHdriBackground) scene.background = tex;
+      key.intensity = Number.isFinite(parsedSun) ? parsedSun : 0;
+      fill.intensity = 0;
+      rim.intensity = 0;
+      return hdriUrl;
+    })
+  : Promise.resolve(null);
+
+// LOD: sibling nodes named <base>_LOD0, <base>_LOD1... become one THREE.LOD. Level n switches in at
+// n * 6 * radius of LOD0 (times lodScale), so LOD1 starts at about the distance where the object fills
+// a sixth of a 35 degree view. Returns [{ base, levels }].
+function buildLods(root) {
+  const groups = new Map();
+  root.traverse((node) => {
+    const m = /^(.*)_LOD(\d+)$/.exec(node.name);
+    if (!m || !node.parent) return;
+    const key = node.parent.uuid + '|' + m[1];
+    if (!groups.has(key)) groups.set(key, { base: m[1], parent: node.parent, nodes: [] });
+    groups.get(key).nodes.push({ level: parseInt(m[2], 10), node });
+  });
+  const built = [];
+  for (const g of groups.values()) {
+    if (g.nodes.length < 2) continue;
+    g.nodes.sort((a, b) => a.level - b.level);
+    const sphere = new THREE.Box3().setFromObject(g.nodes[0].node).getBoundingSphere(new THREE.Sphere());
+    const lod = new THREE.LOD();
+    lod.name = g.base + '_LODGROUP';
+    g.parent.add(lod);
+    for (const { level, node } of g.nodes) {
+      g.parent.remove(node);
+      if (forcedLod === null) lod.addLevel(node, level * 6 * sphere.radius * lodScale);
+      else if (level === forcedLod) lod.addLevel(node, 0);
+    }
+    built.push({ base: g.base, levels: g.nodes.map((n) => n.level) });
+  }
+  return built;
+}
 if (!modelUrl) {
   showMessage('No model. Add ?model=/path/to/model.glb to the URL (path relative to the served root).');
   window.__viewerStatus = { loaded: false, triangles: 0, meshes: 0, clips: [], clip: null, time: 0, error: 'no model parameter' };
@@ -163,6 +230,9 @@ if (!modelUrl) {
       node.castShadow = true;
       node.receiveShadow = true;
     });
+    // Counted before the LOD groups are built, so a forced ?lod= level still reports the asset's LOD0.
+    const { meshes, triangles } = countGeometry(gltf.scene);
+    const lods = buildLods(gltf.scene);
     scene.add(gltf.scene);
 
     const clips = gltf.animations.map((c) => c.name);
@@ -187,17 +257,25 @@ if (!modelUrl) {
     }
 
     frameObject(gltf.scene);
-    const { meshes, triangles } = countGeometry(gltf.scene);
     clock.update();
-    window.__viewerStatus = {
-      loaded: true,
-      triangles,
-      meshes,
-      clips,
-      clip: activeClipName,
-      time: action ? action.time : 0,
-      error: null,
-    };
+    envReady.then((hdri) => {
+      window.__viewerStatus = {
+        loaded: true,
+        triangles,
+        meshes,
+        clips,
+        clip: activeClipName,
+        time: action ? action.time : 0,
+        error: null,
+        hdri,
+        lods,
+        frame: { calls: 0, triangles: 0 },
+      };
+    }, (err) => {
+      const message = 'HDRI failed: ' + (err && err.message ? err.message : String(err));
+      window.__viewerStatus = { loaded: false, triangles: 0, meshes: 0, clips: [], clip: null, time: 0, error: message };
+      showMessage(message);
+    });
   },
   undefined,
   (err) => {
@@ -218,4 +296,8 @@ renderer.setAnimationLoop((timestamp) => {
   }
   controls.update();
   renderer.render(scene, camera);
+  // Last frame's draw calls and triangles, shadow passes included (renderer.info resets every frame).
+  if (window.__viewerStatus.loaded) {
+    window.__viewerStatus.frame = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+  }
 });

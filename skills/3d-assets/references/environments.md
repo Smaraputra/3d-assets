@@ -4,7 +4,7 @@ Read before building a scene, diorama, terrain or anything scattered with Geomet
 
 For a scene whose lighting is baked into textures (an interior, a terrain vista, an impostor forest), read `baked-lighting.md` as well.
 
-Facts marked "verified" were reproduced by the main session on Blender 5.3.0. The rest were observed in the 2026-12-04 field test.
+Facts marked "verified" were reproduced on Blender 5.3.0. The rest were observed in the 2026-12-04 field test.
 
 ## Sources
 
