@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.2 (2026-12-13)
+
+- `make_lods.py --transfer-normals`: copies LOD0's shading normals onto every generated level, so a normal map baked against LOD0 no longer shades decimated levels in light and dark wedges.
+- `realistic-game.md`: Godot sun shadow settings (4 splits, low bias) that keep the shadows of props lying on the ground, and LOD advice for decimated scans (gentler ratios, normal transfer, check each level at its switch distance).
+
 ## 1.1.1 (2026-12-13)
 
 Hardening of the two scripts that read downloaded data.

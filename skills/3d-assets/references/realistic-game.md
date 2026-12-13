@@ -17,7 +17,7 @@ Read before making a realistic (PBR, scanned or baked) prop for a real-time game
 | Item | Value | Notes |
 |:--|:--|:--|
 | LOD0 | under 12k triangles for a hand-sized to barrel-sized prop | the six library props were 3,348 to 10,820 |
-| LODs | ratios 0.5 and 0.2 of LOD0 (`make_lods.py`) | the drill's LOD2 (585 tris) still read as a drill, faceting only at the chuck |
+| LODs | ratios 0.5 and 0.2 of LOD0 (`make_lods.py`), and `--transfer-normals` whenever the normal map was baked against LOD0. Decimated scans need gentler ratios such as 0.6 and 0.35. Look at every level in the lit scene at its switch distance | the drill's LOD2 (585 tris) still read as a drill, faceting only at the chuck. The treasure chest's LOD2 at 0.2 tore the lid open, and without the normal transfer its panels showed light and dark wedges (2026-12-13) |
 | Web GLB | under 3 MB with KTX2 and meshopt | all seven props 2.41 to 2.95 MB after the fixes below |
 | Base colour | 2K, or 1K when 2K breaks the size budget | 1K held on the shield, bucket and lantern |
 | Normal, ORM | 1K. Small parts 256 to 512 | shield clamps at 512, lantern glass at 256, chest ORM at 512 |

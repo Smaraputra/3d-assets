@@ -22,6 +22,11 @@ Rules:
 - A level is skipped when it would fall under --min-tris triangles (a 12-triangle crate LOD is noise).
 - Collapse keeps UV seams as borders but still moves texels along them: look at the material render of
   the last level before shipping it.
+- --transfer-normals copies LOD0's shading normals onto each level (Data Transfer, custom normals, nearest
+  face interpolated). Use it whenever the normal map was baked against LOD0: without it, a level's large
+  triangles blend corner normals across flat panels, and the baked map then shades them in light and dark
+  wedges (treasure chest, 2026-12-13: LOD2 at 0.2 also tore the lid open, so heavy scans need gentler
+  ratios such as 0.6,0.35).
 Prints one LOD line per level with triangle counts. Exit 1 when no _LOD0 mesh is found.
 """
 import bpy
@@ -40,6 +45,8 @@ def parse(argv):
     p.add_argument("--collection", default="LOW")
     p.add_argument("--min-tris", type=int, default=64)
     p.add_argument("--no-rename", action="store_true")
+    p.add_argument("--transfer-normals", action="store_true",
+                   help="copy LOD0 shading normals onto every level (for normal maps baked against LOD0)")
     return p.parse_args(argv)
 
 
@@ -117,6 +124,20 @@ def main():
             obj.parent_bone = src.parent_bone
             obj.matrix_parent_inverse = src.matrix_parent_inverse.copy()
             obj.matrix_basis = src.matrix_basis.copy()
+            if a.transfer_normals:
+                dt = obj.modifiers.new("_lod_normals", "DATA_TRANSFER")
+                dt.object = src
+                dt.use_loop_data = True
+                dt.data_types_loops = {"CUSTOM_NORMAL"}
+                dt.loop_mapping = "POLYINTERP_NEAREST"
+                dg.update()
+                moved = bpy.data.meshes.new_from_object(obj.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+                obj.modifiers.remove(dt)
+                old = obj.data
+                obj.data = moved
+                bpy.data.meshes.remove(old)
+                moved.name = "%s_LOD%d" % (base, level)
+                print("LOD %s level=%d normals transferred from LOD0 (custom normals: %s)" % (base, level, moved.has_custom_normals))
             for vg in src.vertex_groups:
                 if vg.name not in obj.vertex_groups:
                     obj.vertex_groups.new(name=vg.name)
